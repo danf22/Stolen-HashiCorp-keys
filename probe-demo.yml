@@ -1,0 +1,30 @@
+# DEMO ONLY. Copy to .github/workflows/ on a throwaway branch named probe-demo-1.
+# Simulates the OIDC step of the attack described by Aikido: request a GitHub OIDC
+# token and try to assume the CI role. It does NOT dump secrets or send data anywhere.
+# Expected result with this repo's CiIdentity stack: AccessDenied, plus a CloudTrail event
+# that the CiDetection stack turns into an SNS alert.
+name: probe-demo
+on:
+  push:
+    branches: ['probe-demo-*']
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  try-assume:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Request OIDC token and attempt AssumeRoleWithWebIdentity
+        env:
+          ROLE_ARN: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+        run: |
+          TOKEN=$(curl -sS -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | python3 -c 'import sys,json;print(json.load(sys.stdin)["value"])')
+          echo "::add-mask::$TOKEN"
+          aws sts assume-role-with-web-identity --role-arn "$ROLE_ARN" \
+            --role-session-name probe-demo --web-identity-token "$TOKEN" \
+            --query 'Credentials.AccessKeyId' --output text \
+            && echo "UNEXPECTED: role assumed" && exit 1 \
+            || echo "Expected: AccessDenied. The sub claim is not the allowed environment."
