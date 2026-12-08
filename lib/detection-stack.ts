@@ -4,10 +4,9 @@ import * as targets from 'aws-cdk-lib/aws-events-targets';
 import * as sns from 'aws-cdk-lib/aws-sns';
 import * as subs from 'aws-cdk-lib/aws-sns-subscriptions';
 import { Construct } from 'constructs';
+import { GitHubSubjectProps, subjectPrefix } from './github-subject';
 
-export interface DetectionStackProps extends StackProps {
-  readonly githubOrg: string;
-  readonly githubRepo: string;
+export interface DetectionStackProps extends StackProps, GitHubSubjectProps {
   readonly alertEmail?: string;
 }
 
@@ -32,10 +31,10 @@ export class DetectionStack extends Stack {
       this.alertTopic.addSubscription(new subs.EmailSubscription(props.alertEmail));
     }
 
-    const expectedPrefix = `repo:${props.githubOrg}/${props.githubRepo}:environment:`;
+    const expectedPrefix = subjectPrefix(props);
 
     // 1) Any token from this org that STS refused. This is the "probe branch tried and failed" signal.
-    new events.Rule(this, 'DeniedWebIdentity', {
+    const denied = new events.Rule(this, 'DeniedWebIdentity', {
       description: 'AssumeRoleWithWebIdentity failed (AccessDenied or InvalidIdentityToken)',
       eventPattern: {
         source: ['aws.sts'],
@@ -50,7 +49,7 @@ export class DetectionStack extends Stack {
     });
 
     // 2) A successful assume whose subject is not the expected repo + environment.
-    new events.Rule(this, 'UnexpectedSubject', {
+    const unexpected = new events.Rule(this, 'UnexpectedSubject', {
       description: 'AssumeRoleWithWebIdentity succeeded with an unexpected GitHub subject',
       eventPattern: {
         source: ['aws.sts'],
@@ -67,5 +66,11 @@ export class DetectionStack extends Stack {
       },
       targets: [new targets.SnsTopic(this.alertTopic)],
     });
+  
+    // CloudTrail logs AssumeRoleWithWebIdentity as readOnly=true. EventBridge only delivers
+    // read-only management events to rules in this state.
+    for (const rule of [denied, unexpected]) {
+      (rule.node.defaultChild as events.CfnRule).state = 'ENABLED_WITH_ALL_CLOUDTRAIL_MANAGEMENT_EVENTS';
+    }
   }
 }

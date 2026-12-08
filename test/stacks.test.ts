@@ -61,3 +61,16 @@ test('detection rules watch AssumeRoleWithWebIdentity', () => {
     EventPattern: Match.objectLike({ detail: Match.objectLike({ eventName: ['AssumeRoleWithWebIdentity'] }) }),
   });
 });
+
+test('ID-based subject when owner and repo IDs are set', () => {
+  const app = new App();
+  const mirror = new ProviderMirrorStack(app, 'M2');
+  const s = new CiIdentityStack(app, 'I2', { ...props, githubOwnerId: '1', githubRepoId: '2', mirrorBucket: mirror.bucket });
+  assert.equal(s.allowedSubject, 'repo:acme@1/infra@2:environment:prod');
+});
+
+test('detection rules receive read-only CloudTrail events', () => {
+  const t = Template.fromStack(build().detection);
+  const rules = Object.values(t.findResources('AWS::Events::Rule')) as Array<{ Properties: { State: string } }>;
+  assert.ok(rules.every((r) => r.Properties.State === 'ENABLED_WITH_ALL_CLOUDTRAIL_MANAGEMENT_EVENTS'));
+});

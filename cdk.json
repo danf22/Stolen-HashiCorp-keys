@@ -14,6 +14,8 @@
   "context": {
     "githubOrg": "danf22",
     "githubRepo": "Stolen-HashiCorp-keys",
+    "githubOwnerId": "13857489",
+    "githubRepoId": "1487936683",
     "githubEnvironment": "prod",
     "alertEmail": "",
     "@aws-cdk/core:defaultCrossStackReferences": "strong"

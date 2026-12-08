@@ -3,10 +3,9 @@ import * as iam from 'aws-cdk-lib/aws-iam';
 import * as s3 from 'aws-cdk-lib/aws-s3';
 import { NagSuppressions } from 'cdk-nag';
 import { Construct } from 'constructs';
+import { GitHubSubjectProps, subjectPrefix } from './github-subject';
 
-export interface CiIdentityStackProps extends StackProps {
-  readonly githubOrg: string;
-  readonly githubRepo: string;
+export interface CiIdentityStackProps extends StackProps, GitHubSubjectProps {
   /** GitHub Environment the deploy job must run in (protected by required reviewers). */
   readonly githubEnvironment: string;
   /** Bucket that holds the reviewed Terraform provider mirror. */
@@ -32,7 +31,7 @@ export class CiIdentityStack extends Stack {
       clientIds: ['sts.amazonaws.com'],
     });
 
-    this.allowedSubject = `repo:${props.githubOrg}/${props.githubRepo}:environment:${props.githubEnvironment}`;
+    this.allowedSubject = `${subjectPrefix(props)}${props.githubEnvironment}`;
 
     // Hard ceiling on what any CI role can ever do, even if its policy is widened later.
     const boundary = new iam.ManagedPolicy(this, 'CiPermissionBoundary', {
