@@ -1,0 +1,8 @@
+node_modules/
+cdk.out/
+*.js
+*.d.ts
+!eslint.config.js
+.terraform/
+mirror/
+docs/

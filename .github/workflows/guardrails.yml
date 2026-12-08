@@ -1,0 +1,43 @@
+name: guardrails
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  ioc-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Scan for indicators from the HashiCorp CI compromise
+        run: ./scripts/check-ioc.sh
+  lockfile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Lock file changes need explicit approval
+        if: github.event_name == 'pull_request'
+        run: |
+          if git diff --name-only "origin/${{ github.base_ref }}...HEAD" | grep -q '\.terraform\.lock\.hcl$'; then
+            echo "::warning::.terraform.lock.hcl changed. Require a CODEOWNERS review and verify the provider release against HashiCorp's announcement."
+            if ! git log "origin/${{ github.base_ref }}..HEAD" --format=%B | grep -q 'provider-bump-approved'; then
+              echo "::error::Lock file changed without 'provider-bump-approved' in a commit message."; exit 1
+            fi
+          fi
+  cdk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm test
+      - run: npx cdk synth --strict -q
+        env:
+          CDK_DEFAULT_ACCOUNT: "123456789012"
+          CDK_DEFAULT_REGION: us-east-1

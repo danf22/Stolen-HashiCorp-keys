@@ -1,0 +1,25 @@
+name: deploy-mirror
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    # The role trusts ONLY this environment. Add required reviewers in repo settings.
+    environment: prod
+    permissions:
+      id-token: write   # request the OIDC token
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}   # not a secret; a role ARN grants nothing alone
+          aws-region: ${{ vars.AWS_REGION }}
+          role-session-name: gha-${{ github.run_id }}
+      - name: Upload reviewed provider mirror
+        run: aws s3 sync mirror/ "s3://${{ vars.MIRROR_BUCKET }}/providers/" --delete
